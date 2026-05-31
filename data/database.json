@@ -1,0 +1,201 @@
+{
+  "customers": [
+    {
+      "id": "CUST-001",
+      "name": "Alice Johnson",
+      "email": "alice@example.com",
+      "account_status": "active",
+      "flagged": false,
+      "total_refunds": 0,
+      "refunds_last_90_days": 0,
+      "chargebacks": 0,
+      "credit_score": 750
+    },
+    {
+      "id": "CUST-002",
+      "name": "Brian Lee",
+      "email": "brian@example.com",
+      "account_status": "active",
+      "flagged": false,
+      "total_refunds": 1,
+      "refunds_last_90_days": 0,
+      "chargebacks": 0,
+      "credit_score": 700
+    },
+    {
+      "id": "CUST-003",
+      "name": "Carla King",
+      "email": "carla@example.com",
+      "account_status": "active",
+      "flagged": false,
+      "total_refunds": 0,
+      "refunds_last_90_days": 0,
+      "chargebacks": 0,
+      "credit_score": 780
+    }
+  ],
+  "orders": [
+    {
+      "id": "ORD-001",
+      "order_number": "ORD-001",
+      "customer_id": "CUST-001",
+      "order_date": "2026-05-26T15:03:05.153660",
+      "amount": 89.99,
+      "status": "refund_approved",
+      "items": [
+        {
+          "sku": "ITEM-100",
+          "name": "Blue Running Shoes",
+          "price": 89.99,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ]
+    },
+    {
+      "id": "ORD-002",
+      "order_number": "ORD-002",
+      "customer_id": "CUST-001",
+      "order_date": "2026-04-16T15:03:05.153660",
+      "amount": 120.0,
+      "status": "refund_denied",
+      "items": [
+        {
+          "sku": "ITEM-101",
+          "name": "Backpack",
+          "price": 120.0,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ]
+    },
+    {
+      "id": "ORD-003",
+      "order_number": "ORD-003",
+      "customer_id": "CUST-002",
+      "order_date": "2026-05-28T15:03:05.153660",
+      "amount": 49.99,
+      "status": "delivered",
+      "items": [
+        {
+          "sku": "ITEM-102",
+          "name": "T-Shirt Pack",
+          "price": 49.99,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ]
+    },
+    {
+      "id": "ORD-004",
+      "order_number": "ORD-004",
+      "customer_id": "CUST-002",
+      "order_date": "2026-05-21T15:03:05.153660",
+      "amount": 750.0,
+      "status": "delivered",
+      "items": [
+        {
+          "sku": "ITEM-103",
+          "name": "Office Chair",
+          "price": 750.0,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ]
+    },
+    {
+      "id": "ORD-005",
+      "order_number": "ORD-005",
+      "customer_id": "CUST-003",
+      "order_date": "2026-05-29T15:03:05.153660",
+      "amount": 199.99,
+      "status": "delivered",
+      "items": [
+        {
+          "sku": "ITEM-104",
+          "name": "Wireless Headphones",
+          "price": 199.99,
+          "quantity": 1,
+          "final_sale": true
+        }
+      ]
+    },
+    {
+      "id": "ORD-006",
+      "order_number": "ORD-006",
+      "customer_id": "CUST-003",
+      "order_date": "2026-05-23T15:03:05.153660",
+      "amount": 350.0,
+      "status": "delivered",
+      "damaged": true,
+      "damage_notes": "Screen cracked on arrival",
+      "items": [
+        {
+          "sku": "ITEM-105",
+          "name": "Laptop Stand",
+          "price": 350.0,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ]
+    }
+  ],
+  "refund_requests": [
+    {
+      "customer_id": "CUST-001",
+      "order_id": "ORD-001",
+      "requested_at": "2026-05-31",
+      "requested_amount": 89.99,
+      "refunded_items": [
+        {
+          "sku": "ITEM-100",
+          "name": "Blue Running Shoes",
+          "price": 89.99,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ],
+      "refunded_skus": [
+        "ITEM-100"
+      ],
+      "status": "approved",
+      "decision_reason": "Order is 5 days old (within 30 day limit); Refund amount $89.99 within auto-approval limit",
+      "agent_reasoning": "Order is 5 days old (within 30 day limit); Refund amount $89.99 within auto-approval limit",
+      "decision_timestamp": "2026-05-31T15:11:31.172987",
+      "tools_called": [],
+      "admin_override": false,
+      "override_by": null,
+      "override_reason": null,
+      "customer_notification": "Your refund request for order ORD-001 was approved. If you have questions, please contact support.",
+      "id": "REFUND-001"
+    },
+    {
+      "customer_id": "CUST-001",
+      "order_id": "ORD-002",
+      "requested_at": "2026-05-31",
+      "requested_amount": 120.0,
+      "refunded_items": [
+        {
+          "sku": "ITEM-101",
+          "name": "Backpack",
+          "price": 120.0,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ],
+      "refunded_skus": [
+        "ITEM-101"
+      ],
+      "status": "denied",
+      "decision_reason": "Order is 45 days old (limit: 30 days). I understand your concern about order ORD-002, but I regret to inform you that we're unable to assist with requests for orders older than 30 days, and since your order is 45 days old, it falls outside of our assistance window. I apologize for any inconvenience this may cause and appreciate your understanding of our policy.",
+      "agent_reasoning": "Order is 45 days old (limit: 30 days). I understand your concern about order ORD-002, but I regret to inform you that we're unable to assist with requests for orders older than 30 days, and since your order is 45 days old, it falls outside of our assistance window. I apologize for any inconvenience this may cause and appreciate your understanding of our policy.",
+      "decision_timestamp": "2026-05-31T15:20:21.126809",
+      "tools_called": [],
+      "admin_override": false,
+      "override_by": null,
+      "override_reason": null,
+      "customer_notification": "Your refund request for order ORD-002 was denied. If you have questions, please contact support.",
+      "id": "REFUND-002"
+    }
+  ]
+}

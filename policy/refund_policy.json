@@ -1,0 +1,23 @@
+{
+  "policy_version": "1.0",
+  "last_updated": "2026-05-01",
+  "description": "Refund policy rules for ARIA system",
+  "rules": {
+    "age_limit_days": 30,
+    "escalation_threshold_amount": 500,
+    "abuse_threshold_refunds_90d": 3,
+    "days_for_immediate_approval": 7,
+    "final_sale_non_refundable": true,
+    "damage_claim_requires_escalation": true,
+    "chargebacks_auto_deny": true
+  },
+  "rule_descriptions": {
+    "age_limit_days": "Orders older than this many days are not refundable",
+    "escalation_threshold_amount": "Refunds above this amount require manual review",
+    "abuse_threshold_refunds_90d": "Number of refunds in 90 days that triggers abuse flag",
+    "days_for_immediate_approval": "Orders within this many days auto-approve if under threshold",
+    "final_sale_non_refundable": "Items marked as final sale cannot be refunded",
+    "damage_claim_requires_escalation": "Damaged items are automatically escalated",
+    "chargebacks_auto_deny": "Customers with chargebacks are denied unless escalated"
+  }
+}

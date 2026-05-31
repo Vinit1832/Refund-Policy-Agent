@@ -1,0 +1,179 @@
+{
+  "customers": [
+    {
+      "id": "CUST-001",
+      "name": "Alice Johnson",
+      "email": "alice@example.com",
+      "phone": "+1-555-0100",
+      "account_status": "active",
+      "credit_score": 720,
+      "customer_since": "2022-01-15T10:00:00Z",
+      "flagged": false,
+      "flag_reason": null,
+      "total_refunds": 0,
+      "refunds_last_90_days": 0,
+      "chargebacks": 0,
+      "created_at": "2022-01-15T10:00:00Z"
+    },
+    {
+      "id": "CUST-002",
+      "name": "Brian Lee",
+      "email": "brian@example.com",
+      "phone": "+1-555-0101",
+      "account_status": "active",
+      "credit_score": 680,
+      "customer_since": "2023-09-01T09:00:00Z",
+      "flagged": false,
+      "flag_reason": null,
+      "total_refunds": 1,
+      "refunds_last_90_days": 1,
+      "chargebacks": 0,
+      "created_at": "2023-09-01T09:00:00Z"
+    },
+    {
+      "id": "CUST-003",
+      "name": "Carla King",
+      "email": "carla@example.com",
+      "phone": "+1-555-0102",
+      "account_status": "active",
+      "credit_score": 750,
+      "customer_since": "2024-11-20T14:30:00Z",
+      "flagged": false,
+      "flag_reason": null,
+      "total_refunds": 0,
+      "refunds_last_90_days": 0,
+      "chargebacks": 0,
+      "created_at": "2024-11-20T14:30:00Z"
+    }
+  ],
+  "orders": [
+    {
+      "id": "ORD-100",
+      "customer_id": "CUST-001",
+      "order_date": "2026-05-20T12:00:00Z",
+      "amount": 125.5,
+      "currency": "USD",
+      "status": "refund_approved",
+      "items": [
+        {
+          "sku": "SKU-123",
+          "name": "Wireless Headphones",
+          "quantity": 1,
+          "price": 99.99,
+          "final_sale": false
+        },
+        {
+          "sku": "SKU-456",
+          "name": "USB-C Cable",
+          "quantity": 1,
+          "price": 25.51,
+          "final_sale": false
+        }
+      ],
+      "delivery_date": "2026-05-23T15:30:00Z",
+      "damaged": false,
+      "damage_notes": null,
+      "created_at": "2026-05-20T12:00:00Z"
+    },
+    {
+      "id": "ORD-101",
+      "customer_id": "CUST-001",
+      "order_date": "2026-04-10T10:30:00Z",
+      "amount": 49.99,
+      "currency": "USD",
+      "status": "delivered",
+      "items": [
+        {
+          "sku": "SKU-124",
+          "name": "Sports Socks",
+          "quantity": 2,
+          "price": 24.99,
+          "final_sale": false
+        }
+      ],
+      "delivery_date": "2026-04-13T10:30:00Z",
+      "damaged": false,
+      "damage_notes": null,
+      "created_at": "2026-04-10T10:30:00Z"
+    },
+    {
+      "id": "ORD-200",
+      "customer_id": "CUST-002",
+      "order_date": "2026-05-01T16:00:00Z",
+      "amount": 220.0,
+      "currency": "USD",
+      "status": "delivered",
+      "items": [
+        {
+          "sku": "SKU-200",
+          "name": "Running Shoes",
+          "quantity": 1,
+          "price": 220.0,
+          "final_sale": true
+        }
+      ],
+      "delivery_date": "2026-05-04T16:00:00Z",
+      "damaged": false,
+      "damage_notes": null,
+      "created_at": "2026-05-01T16:00:00Z"
+    }
+  ],
+  "refund_requests": [
+    {
+      "customer_id": "CUST-001",
+      "order_id": "ORD-100",
+      "requested_at": "2026-05-30",
+      "requested_amount": 25.51,
+      "refunded_items": [
+        {
+          "sku": "SKU-456",
+          "name": "USB-C Cable",
+          "quantity": 1,
+          "price": 25.51,
+          "final_sale": false
+        }
+      ],
+      "refunded_skus": [
+        "SKU-456"
+      ],
+      "status": "approved",
+      "decision_reason": "Order is 10 days old (within 30 day limit); Refund amount $25.51 within auto-approval limit",
+      "agent_reasoning": "Order is 10 days old (within 30 day limit); Refund amount $25.51 within auto-approval limit",
+      "decision_timestamp": "2026-05-30T20:10:31.550723",
+      "tools_called": [],
+      "admin_override": false,
+      "override_by": null,
+      "override_reason": null,
+      "customer_notification": "Your refund request for order ORD-100 was approved. If you have questions, please contact support.",
+      "id": "REFUND-001"
+    },
+    {
+      "customer_id": "CUST-001",
+      "order_id": "ORD-100",
+      "requested_at": "2026-05-30",
+      "requested_amount": 99.99,
+      "refunded_items": [
+        {
+          "sku": "SKU-123",
+          "name": "Wireless Headphones",
+          "quantity": 1,
+          "price": 99.99,
+          "final_sale": false
+        }
+      ],
+      "refunded_skus": [
+        "SKU-123"
+      ],
+      "status": "approved",
+      "decision_reason": "Order is 10 days old (within 30 day limit); Refund amount $99.99 within auto-approval limit",
+      "agent_reasoning": "Order is 10 days old (within 30 day limit); Refund amount $99.99 within auto-approval limit",
+      "decision_timestamp": "2026-05-30T20:10:59.802194",
+      "tools_called": [],
+      "admin_override": false,
+      "override_by": null,
+      "override_reason": null,
+      "customer_notification": "Your refund request for order ORD-100 was approved. If you have questions, please contact support.",
+      "id": "REFUND-002"
+    }
+  ]
+}
