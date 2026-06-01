@@ -18,10 +18,11 @@
       "email": "brian@example.com",
       "account_status": "active",
       "flagged": false,
-      "total_refunds": 1,
-      "refunds_last_90_days": 0,
+      "total_refunds": 2,
+      "refunds_last_90_days": 1,
       "chargebacks": 0,
-      "credit_score": 700
+      "credit_score": 700,
+      "refunds_last_90_days_timestamp": "2026-06-01T11:47:58.186756"
     },
     {
       "id": "CUST-003",
@@ -78,7 +79,7 @@
       "customer_id": "CUST-002",
       "order_date": "2026-05-28T15:03:05.153660",
       "amount": 49.99,
-      "status": "delivered",
+      "status": "refund_approved",
       "items": [
         {
           "sku": "ITEM-102",
@@ -87,7 +88,9 @@
           "quantity": 1,
           "final_sale": false
         }
-      ]
+      ],
+      "damaged": false,
+      "damage_notes": ""
     },
     {
       "id": "ORD-004",
@@ -227,6 +230,34 @@
       "override_reason": null,
       "customer_notification": "Your refund request for order ORD-002 was denied. If you have questions, please contact support.",
       "id": "REFUND-003"
+    },
+    {
+      "customer_id": "CUST-002",
+      "order_id": "ORD-003",
+      "requested_at": "2026-06-01",
+      "requested_amount": 49.99,
+      "refunded_items": [
+        {
+          "sku": "ITEM-102",
+          "name": "T-Shirt Pack",
+          "price": 49.99,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ],
+      "refunded_skus": [
+        "ITEM-102"
+      ],
+      "status": "approved",
+      "decision_reason": "Order is 3 days old (within 30 day limit); Refund amount $49.99 within auto-approval limit. I've reviewed your order, ORD-003, and I'm happy to inform you that your refund of $49.99 has been approved as it's within our 30-day return window. You should receive your refund shortly, and I apologize again for any inconvenience you've experienced with your purchase.",
+      "agent_reasoning": "Order is 3 days old (within 30 day limit); Refund amount $49.99 within auto-approval limit. I've reviewed your order, ORD-003, and I'm happy to inform you that your refund of $49.99 has been approved as it's within our 30-day return window. You should receive your refund shortly, and I apologize again for any inconvenience you've experienced with your purchase.",
+      "decision_timestamp": "2026-06-01T11:47:58.171338",
+      "tools_called": [],
+      "admin_override": false,
+      "override_by": null,
+      "override_reason": null,
+      "customer_notification": "Your refund request for order ORD-003 was approved. If you have questions, please contact support.",
+      "id": "REFUND-004"
     }
   ]
 }

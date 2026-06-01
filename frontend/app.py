@@ -164,8 +164,8 @@ else:
                 except:
                     date_str = "N/A"
                 
-                # Order status badge
-                status = order.get('refund_status', 'default').lower()
+                # Order status badge - EDGE CASE FIX: Handle None refund_status
+                status = (order.get('refund_status') or 'default').lower()
                 if 'approved' in status:
                     status_color = "🟢"
                 elif 'denied' in status:
