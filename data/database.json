@@ -9,7 +9,8 @@
       "total_refunds": 0,
       "refunds_last_90_days": 0,
       "chargebacks": 0,
-      "credit_score": 750
+      "credit_score": 750,
+      "refunds_last_90_days_timestamp": "2026-06-01T11:16:15.724076"
     },
     {
       "id": "CUST-002",
@@ -67,7 +68,9 @@
           "quantity": 1,
           "final_sale": false
         }
-      ]
+      ],
+      "damaged": false,
+      "damage_notes": ""
     },
     {
       "id": "ORD-003",
@@ -196,6 +199,34 @@
       "override_reason": null,
       "customer_notification": "Your refund request for order ORD-002 was denied. If you have questions, please contact support.",
       "id": "REFUND-002"
+    },
+    {
+      "customer_id": "CUST-001",
+      "order_id": "ORD-002",
+      "requested_at": "2026-06-01",
+      "requested_amount": 120.0,
+      "refunded_items": [
+        {
+          "sku": "ITEM-101",
+          "name": "Backpack",
+          "price": 120.0,
+          "quantity": 1,
+          "final_sale": false
+        }
+      ],
+      "refunded_skus": [
+        "ITEM-101"
+      ],
+      "status": "denied",
+      "decision_reason": "Order is 45 days old (limit: 30 days). I understand your concern about Order ORD-002, but unfortunately, our policy doesn't allow for assistance on orders older than 30 days, and since your order is 45 days old, we're unable to provide the help you're requesting. I apologize for any inconvenience this may cause and appreciate your understanding of our policy.",
+      "agent_reasoning": "Order is 45 days old (limit: 30 days). I understand your concern about Order ORD-002, but unfortunately, our policy doesn't allow for assistance on orders older than 30 days, and since your order is 45 days old, we're unable to provide the help you're requesting. I apologize for any inconvenience this may cause and appreciate your understanding of our policy.",
+      "decision_timestamp": "2026-06-01T11:16:15.689321",
+      "tools_called": [],
+      "admin_override": false,
+      "override_by": null,
+      "override_reason": null,
+      "customer_notification": "Your refund request for order ORD-002 was denied. If you have questions, please contact support.",
+      "id": "REFUND-003"
     }
   ]
 }

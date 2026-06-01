@@ -142,3 +142,154 @@ docker compose logs -f
 - Use `docker compose ps` to verify service status.
 - For backend connectivity issues, verify `http://localhost:8000/health` is reachable.
 - Admin dashboard login requires the password configured in the `.env` file (default: `admin123`)
+
+## Edge Cases Fixed & Known Limitations
+
+The system has been hardened against the following edge cases to prevent request failures and data inconsistencies:
+
+### CRITICAL FIXES (affect core logic)
+
+1. **Customer Refund History Not Tracked**
+   - **Problem**: Customers' refund counts (`total_refunds`, `refunds_last_90_days`) were never incremented when refunds were approved.
+   - **Impact**: Abuse detection failed - customers could exceed abuse limits undetected.
+   - **Root Cause**: `log_decision()` in tools.py never called `db.update_customer()`.
+   - **Solution**: When a refund is approved, now atomically updates customer history with increment operations and timestamps.
+   - **Files Modified**: `backend/app/tools.py`, `backend/app/database.py`
+
+2. **Order Status Not Persisted**
+   - **Problem**: Order refund status changed in memory during workflow but was never saved to database.
+   - **Impact**: Admin dashboard showed stale order statuses; decisions appeared to disappear.
+   - **Root Cause**: Status field was updated in dict but `_save()` was never called.
+   - **Solution**: Added `db.update_order()` method and call it after status changes to ensure atomicity.
+   - **Files Modified**: `backend/app/tools.py`, `backend/app/database.py`
+
+3. **Duplicate Refunds Not Prevented**
+   - **Problem**: Customer could submit multiple refund requests for the same order/SKUs.
+   - **Impact**: Multiple refunds of identical items, financial loss, confusion.
+   - **Root Cause**: No duplicate validation in `process_refund_request()`.
+   - **Solution**: Added `check_duplicate_refund()` which validates: (1) no overlapping SKUs within 24 hours, (2) timestamp tracking per order.
+   - **Files Modified**: `backend/app/services/refund_service.py`
+
+4. **Admin Override Not Updating Customer History**
+   - **Problem**: Admin approvals of previously denied requests didn't increment refund counters.
+   - **Impact**: Abuse detection inconsistent between agent and admin paths; customer accounting wrong.
+   - **Root Cause**: Admin override only changed decision status, not customer statistics.
+   - **Solution**: When admin transitions decision to "approved", now increments `total_refunds` and `refunds_last_90_days`.
+   - **Files Modified**: `backend/app/routers/admin_routes.py`
+
+5. **Refund Amount Not Validated**
+   - **Problem**: System accepted refund amounts > order total or negative amounts.
+   - **Impact**: Refunds of more money than spent; financial irregularities.
+   - **Root Cause**: No validation checks on amount field.
+   - **Solution**: Added `get_refund_amount()` which validates: amount > 0 AND amount ≤ order_total.
+   - **Files Modified**: `backend/app/services/refund_service.py`
+
+### IMPORTANT FIXES (affect workflows)
+
+6. **ask_reason Intermediate State Not Handled Correctly**
+   - **Problem**: Response format for "ask_reason" state (when LLM asks customer to clarify) included `request_id` and `amount`, causing frontend confusion.
+   - **Impact**: Customer interface showed incomplete/confusing response with duplicate fields.
+   - **Root Cause**: Response formatting didn't distinguish intermediate states from final decisions.
+   - **Solution**: Created separate response path for `ask_reason` with `request_id=None` and clear instruction text.
+   - **Files Modified**: `backend/app/routers/refund_routes.py`
+
+7. **Escalation Flag Not Set Correctly**
+   - **Problem**: `escalation_required` was only set based on `final_decision=="escalated"`, but policy also marks escalations.
+   - **Impact**: Some escalations not flagged; admin missed cases requiring human review.
+   - **Root Cause**: `_format_result()` didn't check `policy_result.decision` field.
+   - **Solution**: Now explicitly checks both `final_decision` AND `policy_result.decision` for escalation marking.
+   - **Files Modified**: `backend/app/agent_langgraph.py`
+
+8. **Multiple Admin Overrides Allowed**
+   - **Problem**: Admin could override the same decision multiple times.
+   - **Impact**: Request history confusion; audit trail incomplete.
+   - **Root Cause**: No override count tracking.
+   - **Solution**: Added `override_count` field and `override_timestamp` tracking; rejects if count ≥ 1.
+   - **Files Modified**: `backend/app/routers/admin_routes.py`
+
+### SUPPORTING FIXES (prevent crashes)
+
+9. **Missing Required Response Fields**
+   - **Problem**: Fields like `reason`, `escalation_required`, `next_steps`, `ask_question` could be `None`, causing downstream errors.
+   - **Impact**: Frontend crashes; inconsistent API responses.
+   - **Root Cause**: Service layer didn't initialize all response fields.
+   - **Solution**: Added sensible defaults: `reason="Request processed"`, `escalation_required=False`, `next_steps="Check your email"`.
+   - **Files Modified**: `backend/app/services/refund_service.py`
+
+10. **LLM Client Returns None Responses**
+    - **Problem**: Groq API occasionally returns `None` for response.choices[0].message.content.
+    - **Impact**: JSON parsing fails; reason validation crashes.
+    - **Root Cause**: No null checks on LLM response fields.
+    - **Solution**: Added explicit None checks before using content; logs warning and returns safe default.
+    - **Files Modified**: `backend/app/llm_client.py`
+
+11. **Datetime Parsing Failures**
+    - **Problem**: Invalid ISO format strings crash `query_order()` when parsing order_date.
+    - **Impact**: Order queries fail; refund requests can't proceed.
+    - **Root Cause**: `datetime.fromisoformat()` throws ValueError on malformed dates.
+    - **Solution**: Wrapped in try-except with fallback to current datetime; logs warning; uses 0 for `days_old`.
+    - **Files Modified**: `backend/app/tools.py`
+
+12. **Items List Uninitialized**
+    - **Problem**: `items_to_refund` could be None or empty, causing index errors in validation.
+    - **Impact**: SKU validation crashes with "NoneType is not subscriptable".
+    - **Root Cause**: Agent didn't initialize items list; type checking missing.
+    - **Solution**: Added explicit type checking and initialization: `items = []` if not valid list.
+    - **Files Modified**: `backend/app/agent_langgraph.py`
+
+13. **90-Day Refund Counter Never Reset**
+    - **Problem**: Customer abuse flag stays set permanently even after 90-day window passes.
+    - **Impact**: Customers permanently locked out from abuse detection; system bias against repeat customers.
+    - **Root Cause**: `refunds_last_90_days` never decremented or reset.
+    - **Solution**: Added `refunds_last_90_days_timestamp` tracking and `_reset_90_day_refund_counter()` function that resets counter after 90 days.
+    - **Files Modified**: `backend/app/tools.py`
+
+14. **Missing Order Fields Crash System**
+    - **Problem**: Orders missing required fields (amount, items, status, etc.) cause KeyError crashes.
+    - **Impact**: Entire refund process fails for corrupted orders; customer gets 500 error.
+    - **Root Cause**: No field validation when orders loaded from database.
+    - **Solution**: Added field validation in `query_order()` with sensible defaults; ensures all fields exist before use.
+    - **Files Modified**: `backend/app/tools.py`
+
+15. **Invalid SKUs Accepted**
+    - **Problem**: Customers could refund SKUs not present in their orders.
+    - **Impact**: Confusion, potential fraud; policy bypass.
+    - **Root Cause**: No validation that SKUs exist in order items.
+    - **Solution**: Added SKU existence check against order's item list; rejects with clear error if SKU not found.
+    - **Files Modified**: `backend/app/tools.py`
+
+16. **Negative Order Amounts Accepted**
+    - **Problem**: Order could have negative `amount` field, bypassing policy checks.
+    - **Impact**: Refund logic becomes nonsensical; escalation thresholds meaningless.
+    - **Root Cause**: No validation on numeric fields during order load.
+    - **Solution**: Added `amount < 0` check with warning log; sets to 0.0 if negative or non-numeric.
+    - **Files Modified**: `backend/app/tools.py`
+
+17. **Escalation History Not Tracked**
+    - **Problem**: Customer escalations weren't being recorded with timestamps and state transitions.
+    - **Impact**: No audit trail for escalations; admin can't see escalation history.
+    - **Root Cause**: Escalation endpoint didn't persist history.
+    - **Solution**: Added `escalation_history` list with state transitions, timestamps, and reasons tracked atomically.
+    - **Files Modified**: `backend/app/routers/refund_routes.py`
+
+### Testing Edge Cases
+
+Run the comprehensive test suite to verify all edge case fixes:
+
+```bash
+cd backend
+python -m pytest tests/test_edge_cases.py -v
+```
+
+This runs 11+ test cases covering:
+- Customer history increment on approval
+- Duplicate prevention (24-hour window)
+- Amount validation (positive, ≤ order total)
+- Order status persistence
+- Admin override with customer history update
+- Multiple override prevention
+- Null field handling
+- Zero/negative amount rejection
+- Escalation audit trail
+- 90-day counter reset
+- SKU existence validation

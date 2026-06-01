@@ -1,7 +1,7 @@
 """Tool functions called by LangGraph agent"""
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Any
 from .policy import RefundPolicy
 
@@ -34,6 +34,32 @@ try:
 except ImportError:
     HAS_LLM = False
     llm_client = None
+
+
+def _reset_90_day_refund_counter(customer: Dict) -> None:
+    """EDGE CASE FIX: Reset 90-day refund counter if it's been >90 days since tracking started
+    
+    This prevents customers from being permanently locked out after abuse window passes.
+    """
+    if not customer:
+        return
+    
+    # EDGE CASE: If customer has refunds_last_90_days but no timestamp, can't accurately track
+    # For now, just ensure field exists
+    if "refunds_last_90_days_timestamp" in customer:
+        try:
+            timestamp_str = customer["refunds_last_90_days_timestamp"]
+            timestamp = datetime.fromisoformat(timestamp_str)
+            days_since = (datetime.utcnow() - timestamp).days
+            
+            if days_since >= 90:
+                # EDGE CASE FIX: Reset counter after 90 days
+                customer["refunds_last_90_days"] = 0
+                customer["refunds_last_90_days_timestamp"] = datetime.utcnow().isoformat()
+                logger.info(f"Reset 90-day refund counter for customer after {days_since} days")
+        except Exception as e:
+            logger.warning(f"Failed to check 90-day window: {e}")
+
 
 class Tools:
     """Tools available to the refund agent"""
@@ -70,6 +96,19 @@ class Tools:
             result["error"] = f"Order {order_id} not found for customer {customer_id}"
             return result
         result["order_exists"] = True
+        
+        # Get order to check if SKUs are actually in the order
+        order = db.get_order(order_id)
+        if order:
+            order_skus = set(item.get("sku") for item in order.get("items", []) if item.get("sku"))
+            
+            # EDGE CASE FIX: Validate that requested SKUs exist in the order
+            requested_skus_list = [item.get("sku") for item in items if item.get("sku")]
+            invalid_skus = [sku for sku in requested_skus_list if sku not in order_skus]
+            if invalid_skus:
+                result["valid"] = False
+                result["error"] = f"SKU(s) {', '.join(invalid_skus)} not found in order {order_id}"
+                return result
         
         # Reject if a refund request already exists for the SAME SKUs
         try:
@@ -171,8 +210,36 @@ class Tools:
                 "error": f"Order {order_id} not found"
             }
         
-        order_date = _parse_iso_datetime(order.get("order_date"))
-        days_old = (datetime.utcnow() - order_date).days if order_date else None
+        # EDGE CASE FIX: Ensure all required order fields exist with defaults
+        if "amount" not in order or order["amount"] is None:
+            order["amount"] = 0.0
+        if "status" not in order or order["status"] is None:
+            order["status"] = "unknown"
+        if "items" not in order or not isinstance(order["items"], list):
+            order["items"] = []
+        if "damaged" not in order:
+            order["damaged"] = False
+        if "damage_notes" not in order:
+            order["damage_notes"] = ""
+        
+        # EDGE CASE FIX: Ensure amount is positive
+        try:
+            order["amount"] = float(order.get("amount", 0.0))
+            if order["amount"] < 0:
+                logger.warning(f"Order {order_id} has negative amount: {order['amount']}, setting to 0")
+                order["amount"] = 0.0
+        except (ValueError, TypeError):
+            logger.warning(f"Order {order_id} has invalid amount, setting to 0")
+            order["amount"] = 0.0
+        
+        # EDGE CASE FIX: Handle datetime parsing failures
+        try:
+            order_date = _parse_iso_datetime(order.get("order_date"))
+            days_old = (datetime.utcnow() - order_date).days if order_date else 0
+        except Exception as e:
+            logger.warning(f"Failed to parse order date: {e}, using 0 days")
+            order_date = datetime.utcnow()
+            days_old = 0
         
         return {
             "found": True,
@@ -305,6 +372,36 @@ class Tools:
                     order["status"] = "refund_denied"
                 elif decision == "escalated":
                     order["status"] = "refund_escalated"
+                db.update_order(order_id, {"status": order.get("status")})
+
+            # CRITICAL FIX: Update customer refund history
+            customer = db.get_customer(customer_id)
+            if customer is not None:
+                # EDGE CASE FIX: Check and reset 90-day counter if needed
+                _reset_90_day_refund_counter(customer)
+                
+                # Initialize tracking fields if missing
+                if "total_refunds" not in customer:
+                    customer["total_refunds"] = 0
+                if "refunds_last_90_days" not in customer:
+                    customer["refunds_last_90_days"] = 0
+                if "refunds_last_90_days_timestamp" not in customer:
+                    customer["refunds_last_90_days_timestamp"] = datetime.utcnow().isoformat()
+                
+                # Increment counters only if refund is APPROVED
+                if decision == "approved":
+                    customer["total_refunds"] = customer.get("total_refunds", 0) + 1
+                    customer["refunds_last_90_days"] = customer.get("refunds_last_90_days", 0) + 1
+                    customer["refunds_last_90_days_timestamp"] = datetime.utcnow().isoformat()  # EDGE CASE FIX: track timestamp
+                    logger.info(f"Updated customer {customer_id} refund history: total={customer['total_refunds']}, last_90d={customer['refunds_last_90_days']}")
+                    
+                    # Update customer in database
+                    db.update_customer(customer_id, {
+                        "total_refunds": customer["total_refunds"],
+                        "refunds_last_90_days": customer["refunds_last_90_days"],
+                        "refunds_last_90_days_timestamp": customer["refunds_last_90_days_timestamp"]
+                    })
+
 
             request_id = db.add_refund_request(refund_req)
             logger.info(f"Decision logged: {request_id} = {decision}")

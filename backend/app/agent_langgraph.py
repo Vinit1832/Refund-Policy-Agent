@@ -564,9 +564,11 @@ class RefundAgent:
             requested_amount=requested_amount
         )
         
-        # If specific items provided, use those; otherwise query_data will fetch all items
-        if items_to_refund:
+        # EDGE CASE FIX: Ensure items list is never uninitialized
+        if items_to_refund and isinstance(items_to_refund, list) and len(items_to_refund) > 0:
             initial_state.items = items_to_refund
+        else:
+            initial_state.items = []
         
         # Execute graph
         try:
@@ -601,22 +603,29 @@ class RefundAgent:
         
         # Determine next steps
         next_steps = ""
+        escalation_required = False
+        
         if state.final_decision == "approved":
             next_steps = f"Your refund of ${state.requested_amount:.2f} has been approved. You will receive it within 5-7 business days."
         elif state.final_decision == "denied":
             next_steps = "Your refund request has been denied based on our policy. Please contact customer support if you have questions."
         elif state.final_decision == "escalated":
+            escalation_required = True
             next_steps = "Your refund request has been escalated for manual review. A specialist will contact you within 2 business days."
         elif state.final_decision == "ask_reason":
             next_steps = state.ask_reason_question or "Please provide more details about your refund reason."
         elif state.final_decision == "error":
             next_steps = "An error occurred processing your request. Please try again or contact support."
         
+        # EDGE CASE FIX: Ensure escalation_required is properly set
+        if state.policy_result and state.policy_result.get("decision") == "escalated":
+            escalation_required = True
+        
         result = {
             "decision": state.final_decision,
-            "reason": state.final_reasoning,
+            "reason": state.final_reasoning or "No additional information",
             "amount": state.requested_amount if state.final_decision == "approved" else None,
-            "escalation_required": state.final_decision == "escalated",
+            "escalation_required": escalation_required,
             "next_steps": next_steps,
             "request_id": state.request_id if state.request_id else None,
             "tools_called": state.tools_called,

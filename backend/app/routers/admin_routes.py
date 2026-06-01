@@ -103,13 +103,50 @@ async def override_decision(
                 detail="Override only allowed for escalated requests"
             )
         
+        # EDGE CASE FIX: Track override history to prevent multiple overrides
+        override_count = refund_req.get("override_count", 0)
+        if override_count >= 1:
+            logger.warning(f"Attempt to override already-overridden request {override_req.request_id}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This request has already been overridden. No further overrides allowed."
+            )
+        
+        old_status = refund_req.get("status")
         refund_req["status"] = override_req.new_decision
         refund_req["admin_override"] = True
         refund_req["override_by"] = override_req.admin_id
         refund_req["override_reason"] = override_req.reason
+        refund_req["override_count"] = override_count + 1
+        refund_req["override_timestamp"] = datetime.utcnow().isoformat()
+        
+        # EDGE CASE FIX: Update customer history if approving a previously denied/escalated request
+        if override_req.new_decision == "approved" and old_status != "approved":
+            customer_id = refund_req.get("customer_id")
+            customer = db.get_customer(customer_id)
+            
+            if customer is not None:
+                # Initialize fields if missing
+                if "total_refunds" not in customer:
+                    customer["total_refunds"] = 0
+                if "refunds_last_90_days" not in customer:
+                    customer["refunds_last_90_days"] = 0
+                
+                # Increment counters
+                customer["total_refunds"] = customer.get("total_refunds", 0) + 1
+                customer["refunds_last_90_days"] = customer.get("refunds_last_90_days", 0) + 1
+                
+                logger.info(f"Admin override updated customer {customer_id} refund history: total={customer['total_refunds']}, last_90d={customer['refunds_last_90_days']}")
+                
+                # Update customer in database
+                db.update_customer(customer_id, {
+                    "total_refunds": customer["total_refunds"],
+                    "refunds_last_90_days": customer["refunds_last_90_days"]
+                })
+        
         db.save()
         
-        logger.info(f"Override applied to {override_req.request_id} by {override_req.admin_id}: {override_req.new_decision}")
+        logger.info(f"Override applied to {override_req.request_id} by {override_req.admin_id}: {old_status} → {override_req.new_decision}")
         
         return AdminOverrideResponse(
             success=True,

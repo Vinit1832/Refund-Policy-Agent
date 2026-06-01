@@ -5,6 +5,7 @@ providing a clean interface for route handlers and improving testability.
 """
 import logging
 from typing import Dict, Any, Tuple, List, Optional
+from datetime import datetime, timedelta
 
 from ..schemas import RefundRequestBody
 from ..agent_langgraph import RefundAgent
@@ -76,6 +77,74 @@ class RefundService:
         rate_limiter.record_request(customer_id)
         return True, ""
     
+    def check_duplicate_refund(self, customer_id: str, order_id: str, sku_items: Optional[List[str]] = None) -> bool:
+        """Check for duplicate refund requests within last 24 hours
+        
+        EDGE CASE FIX: Prevent multiple refund requests for the same order/items
+        
+        Args:
+            customer_id: Customer identifier
+            order_id: Order identifier
+            sku_items: Specific SKUs if partial refund
+        
+        Returns:
+            True if duplicate found, False otherwise
+        
+        Raises:
+            ValueError: If duplicate refund found
+        """
+        try:
+            refunds = self.db.get_refund_requests()
+            now = datetime.utcnow()
+            cutoff_time = now - timedelta(hours=24)
+            
+            requested_skus = set(sku_items) if sku_items else set()
+            
+            for refund in refunds:
+                # Check same customer and order
+                if refund.get("customer_id") != customer_id or refund.get("order_id") != order_id:
+                    continue
+                
+                # Check if request is recent (last 24 hours)
+                timestamp_str = refund.get("decision_timestamp")
+                if not timestamp_str:
+                    continue
+                
+                try:
+                    request_time = datetime.fromisoformat(timestamp_str)
+                    if request_time < cutoff_time:
+                        continue  # Older than 24 hours, allow
+                except:
+                    continue
+                
+                # Check status - duplicate if approved, escalated, or pending
+                status = refund.get("status")
+                if status in ["approved", "escalated"]:
+                    # For escalated, always reject duplicate
+                    raise ValueError(
+                        f"A refund request for order {order_id} was recently {status}. "
+                        f"You cannot submit another refund request for the same order within 24 hours."
+                    )
+                
+                # For partial refunds, check SKU overlap
+                if sku_items:
+                    refunded_items = refund.get("refunded_items", [])
+                    refunded_skus = set(item.get("sku") for item in refunded_items if item.get("sku"))
+                    overlap = requested_skus & refunded_skus
+                    if overlap:
+                        raise ValueError(
+                            f"A refund request for item(s) {', '.join(overlap)} in order {order_id} "
+                            f"was recently {status}. You cannot request a refund for the same item twice."
+                        )
+                
+        except ValueError:
+            raise
+        except Exception as e:
+            logger.warning(f"Error checking duplicate refunds: {e}")
+            # Don't fail on check errors, let request proceed
+        
+        return False
+    
     def get_refund_amount(
         self,
         customer_id: str,
@@ -95,7 +164,7 @@ class RefundService:
             Tuple of (refund_amount, items_to_refund)
         
         Raises:
-            ValueError: If order not found or SKUs invalid
+            ValueError: If order not found or SKUs invalid or amount exceeds order total
         """
         order = self.db.get_order(order_id)
         if not order:
@@ -108,6 +177,7 @@ class RefundService:
             raise ValueError("Order not found or does not belong to this customer")
 
         all_items = order.get("items", [])
+        full_order_amount = order.get("amount", 0.0)
         
         # Case 1: Specific SKUs requested (partial refund)
         if sku_items and len(sku_items) > 0:
@@ -124,16 +194,24 @@ class RefundService:
             # Calculate amount from selected items
             calculated_amount = sum(item.get("price", 0) * item.get("quantity", 1) for item in items_to_refund)
             
+            # EDGE CASE FIX: Validate partial refund doesn't exceed order total
+            if calculated_amount > full_order_amount:
+                raise ValueError(f"Partial refund amount ${calculated_amount:.2f} exceeds order total ${full_order_amount:.2f}")
+            
             logger.info(f"Partial refund: {len(items_to_refund)}/{len(all_items)} items, ${calculated_amount}")
             return calculated_amount, items_to_refund
         
         # Case 2: Requested amount specified (full or partial)
         if requested_amount is not None:
+            # EDGE CASE FIX: Validate requested amount doesn't exceed order total
+            if requested_amount > full_order_amount:
+                raise ValueError(f"Requested refund amount ${requested_amount:.2f} exceeds order total ${full_order_amount:.2f}")
+            if requested_amount <= 0:
+                raise ValueError(f"Requested refund amount must be positive, got ${requested_amount:.2f}")
             return requested_amount, all_items
         
         # Case 3: Full order refund (default)
-        full_amount = order.get("amount", 0.0)
-        return full_amount, all_items
+        return full_order_amount, all_items
     
     def process_refund_request(self, request: RefundRequestBody) -> Dict[str, Any]:
         """Process a complete refund request
@@ -179,7 +257,10 @@ class RefundService:
         # Step 2: Rate limiting
         self.check_rate_limit(customer_id)
         
-        # Step 3: Determine amount and items to refund
+        # Step 3: Check for duplicate refund requests (EDGE CASE FIX)
+        self.check_duplicate_refund(customer_id, request.order_id, request.sku_items)
+        
+        # Step 4: Determine amount and items to refund
         refund_amount, items_to_refund = self.get_refund_amount(
             customer_id,
             request.order_id,
@@ -187,7 +268,7 @@ class RefundService:
             request.sku_items
         )
         
-        # Step 4: Run agent with specific items
+        # Step 5: Run agent with specific items
         agent = RefundAgent(Tools, self.db)
         result = agent.run(
             customer_id=customer_id,
@@ -197,9 +278,20 @@ class RefundService:
             items_to_refund=items_to_refund  # Pass specific items
         )
         
+        # EDGE CASE FIX: Ensure all required fields are present in result
+        if not result.get("reason"):
+            result["reason"] = "Request processed"
+        if result.get("escalation_required") is None:
+            result["escalation_required"] = False
+        if not result.get("next_steps"):
+            result["next_steps"] = "Your request has been submitted for review."
+        
         # Handle intermediate "ask_reason" state
         if result["decision"] == "ask_reason":
             logger.info(f"Agent asking for reason clarification for {customer_id}, {request.order_id}")
+            # Ensure ask_question is set for intermediate states
+            if not result.get("ask_question"):
+                result["ask_question"] = result.get("next_steps", "Please provide more details about your refund reason.")
             # Don't create a request_id for intermediate states
             return result
         
@@ -208,7 +300,7 @@ class RefundService:
             logger.warning(f"Agent validation error: {error_msg}")
             raise ValueError(error_msg)
         
-        logger.info(f"Decision made: {result['request_id']} = {result['decision']}")
+        logger.info(f"Decision made: {result.get('request_id')} = {result['decision']}")
         
         return result
     

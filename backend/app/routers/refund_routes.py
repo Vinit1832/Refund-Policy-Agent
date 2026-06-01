@@ -34,15 +34,28 @@ async def request_refund(
     try:
         result = service.process_refund_request(request)
 
-        logger.info(f"Decision made: {result['request_id']} = {result['decision']}")
+        # EDGE CASE FIX: Handle ask_reason state properly
+        if result["decision"] == "ask_reason":
+            return RefundDecisionResponse(
+                decision=result["decision"],
+                reason=result["reason"],
+                amount=None,
+                escalation_required=False,
+                next_steps=result["next_steps"],
+                request_id=None,
+                ask_question=result.get("ask_question")
+            )
+        
+        logger.info(f"Decision made: {result.get('request_id')} = {result['decision']}")
 
         return RefundDecisionResponse(
             decision=result["decision"],
             reason=result["reason"],
-            amount=result["amount"],
-            escalation_required=result["escalation_required"],
+            amount=result.get("amount"),
+            escalation_required=result.get("escalation_required", False),
             next_steps=result["next_steps"],
-            request_id=result["request_id"]
+            request_id=result.get("request_id"),
+            ask_question=result.get("ask_question")
         )
 
     except ValueError as e:
@@ -132,6 +145,7 @@ async def escalate_refund(
                 detail="Customer ID does not match refund request"
             )
 
+        # EDGE CASE FIX: Prevent escalating already-escalated requests
         if refund_req.get("status") == "escalated":
             return RefundEscalationResponse(
                 success=True,
@@ -139,6 +153,8 @@ async def escalate_refund(
                 request_id=escalation.request_id
             )
 
+        # EDGE CASE FIX: Track escalation history for audit trail
+        old_status = refund_req.get("status", "unknown")
         refund_req["status"] = "escalated"
         refund_req["customer_notification"] = (
             "Your refund request has been escalated to our support team. "
@@ -149,6 +165,13 @@ async def escalate_refund(
         )
         refund_req["customer_escalated"] = True
         refund_req["escalation_requested_at"] = datetime.utcnow().isoformat()
+        refund_req["escalation_history"] = refund_req.get("escalation_history", [])
+        refund_req["escalation_history"].append({
+            "from_status": old_status,
+            "to_status": "escalated",
+            "reason": "Customer requested human review",
+            "timestamp": datetime.utcnow().isoformat()
+        })
 
         order = db.get_order(refund_req.get("order_id"))
         if order is not None:

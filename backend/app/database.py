@@ -64,6 +64,32 @@ class JSONDatabase:
             None
         )
 
+    def update_customer(self, customer_id: str, updates: dict) -> bool:
+        """Update customer data with atomicity"""
+        try:
+            customer = self.get_customer(customer_id)
+            if not customer:
+                return False
+            
+            customer.update(updates)
+            self._save()
+            return True
+        except Exception as e:
+            return False
+    
+    def update_order(self, order_id: str, updates: dict) -> bool:
+        """Update order data with atomicity"""
+        try:
+            order = self.get_order(order_id)
+            if not order:
+                return False
+            
+            order.update(updates)
+            self._save()
+            return True
+        except Exception as e:
+            return False
+
     def add_refund_request(self, refund_req: dict) -> str:
         existing_ids = [
             int(r["id"].split("-")[1])

@@ -104,7 +104,15 @@ class LLMClient:
                 max_tokens=200,
                 messages=[{"role": "user", "content": prompt}],
             )
-            return response.choices[0].message.content if response and response.choices else ""
+            # EDGE CASE FIX: Handle None responses from LLM
+            if not response or not response.choices:
+                logger.warning("LLM returned empty response")
+                return ""
+            content = response.choices[0].message.content
+            if not content:
+                logger.warning("LLM message content is None")
+                return ""
+            return content
         except Exception as e:
             logger.warning(f"Groq generation failed: {e}")
             return ""
